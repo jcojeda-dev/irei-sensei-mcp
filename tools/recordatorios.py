@@ -89,6 +89,8 @@ def revisar_vencimientos() -> dict:
                 r = enviar_whatsapp(u["id"], tipo)
                 enviados.append(u["id"])
                 clases[u["id"]] = r.get("clases_restantes")
+                if r.get("aviso"):
+                    fallidos.append({"usuario_id": u["id"], "error": "Se envió la plantilla anterior. " + r["aviso"]})
             except Exception as e:  # no detener el batch por un fallo individual
                 fallidos.append({"usuario_id": u["id"], "error": str(e)})
 
