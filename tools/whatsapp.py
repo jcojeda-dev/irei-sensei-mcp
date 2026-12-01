@@ -23,15 +23,34 @@ PLANTILLAS_PERMITIDAS = {
 }
 
 
+# Plantillas creadas en Meta con variable CON NOMBRE ({{customer_name}}) en vez de {{1}}.
+# Para esas, Meta exige mandar "parameter_name" o rechaza el envío.
+VARIABLE_CON_NOMBRE = {
+    "membresia_por_vencer_15": "customer_name",
+    "membresia_por_vencer_5": "customer_name",
+    "plan_alimenticio_listo": "customer_name",
+}
+
+
+def _param_nombre(plantilla: str, nombre: str) -> dict:
+    p = {"type": "text", "text": nombre}
+    if plantilla in VARIABLE_CON_NOMBRE:
+        p["parameter_name"] = VARIABLE_CON_NOMBRE[plantilla]
+    return p
+
+
 # Versión de los recordatorios con clases restantes y fecha límite.
 # Parámetros de la plantilla: {{1}} nombre, {{2}} clases restantes, {{3}} fecha de vencimiento.
-# Solo se usan si WHATSAPP_PLANTILLAS_SESIONES=1 (cuando Meta ya las aprobó);
-# si no, o si el alumno no tiene contador de clases, se usa la plantilla de siempre.
+# Se usan por defecto. Si Meta las rechaza (no aprobadas, otro idioma...), se
+# reenvía automáticamente la plantilla de siempre, así el alumno igual recibe su aviso.
+# Para apagarlas: WHATSAPP_PLANTILLAS_SESIONES=0.
+# Solo el aviso de 5 días tiene versión con clases (aprobada en Meta). El de 15 días
+# usa siempre la plantilla de siempre. Para sumar el de 15, crea en Meta
+# membresia_por_vencer_15_sesiones y agrega aquí: "recordatorio_15": "membresia_por_vencer_15_sesiones".
 PLANTILLAS_CON_SESIONES = {
-    "recordatorio_15": "membresia_por_vencer_15_sesiones",
     "recordatorio_5": "membresia_por_vencer_5_sesiones",
 }
-USAR_PLANTILLAS_SESIONES = (os.environ.get("WHATSAPP_PLANTILLAS_SESIONES") or "").strip() in ("1", "true", "si", "sí")
+USAR_PLANTILLAS_SESIONES = (os.environ.get("WHATSAPP_PLANTILLAS_SESIONES") or "1").strip().lower() not in ("0", "false", "no")
 
 
 def datos_recordatorio(whatsapp: str, fecha_vencimiento: str | None) -> dict | None:
@@ -86,13 +105,13 @@ def enviar_whatsapp(usuario_id: str, tipo_mensaje: str) -> dict:
         raise ValueError("Usuario no encontrado")
 
     plantilla = PLANTILLAS_PERMITIDAS[tipo_mensaje]
-    parametros = [{"type": "text", "text": usuario["nombre"]}]
+    parametros = [_param_nombre(plantilla, usuario["nombre"])]
     extra = None
     if tipo_mensaje in PLANTILLAS_CON_SESIONES:
         extra = datos_recordatorio(usuario["whatsapp"], usuario.get("fecha_vencimiento"))
         if extra and USAR_PLANTILLAS_SESIONES:
             plantilla = PLANTILLAS_CON_SESIONES[tipo_mensaje]
-            parametros += [
+            parametros = [_param_nombre(plantilla, usuario["nombre"])] + [
                 {"type": "text", "text": str(extra["restantes"])},
                 {"type": "text", "text": extra["fecha"]},
             ]
@@ -116,6 +135,15 @@ def enviar_whatsapp(usuario_id: str, tipo_mensaje: str) -> dict:
     headers = {"Authorization": f"Bearer {settings.whatsapp_token}"}
 
     resp = httpx.post(url, json=payload, headers=headers, timeout=15)
+    aviso = None
+    if resp.status_code >= 400 and plantilla != PLANTILLAS_PERMITIDAS[tipo_mensaje]:
+        # La plantilla con clases falló: se manda la de siempre para no dejar al alumno sin aviso.
+        aviso = f"Plantilla {plantilla} rechazada por Meta ({resp.status_code}): {resp.text[:200]}"
+        print(f"[whatsapp] {aviso}. Reintentando con la plantilla de siempre.")
+        plantilla = PLANTILLAS_PERMITIDAS[tipo_mensaje]
+        payload["template"]["name"] = plantilla
+        payload["template"]["components"][0]["parameters"] = [_param_nombre(plantilla, usuario["nombre"])]
+        resp = httpx.post(url, json=payload, headers=headers, timeout=15)
     if resp.status_code >= 400:
         # Se incluye la respuesta de Meta (no contiene el token) para poder
         # diagnosticar plantilla/idioma/número sin adivinar.
@@ -128,4 +156,5 @@ def enviar_whatsapp(usuario_id: str, tipo_mensaje: str) -> dict:
     return {
         "enviado": True, "usuario_id": usuario_id, "tipo": tipo_mensaje, "plantilla": plantilla,
         "clases_restantes": extra["restantes"] if extra else None,
+        **({"aviso": aviso} if aviso else {}),
     }
