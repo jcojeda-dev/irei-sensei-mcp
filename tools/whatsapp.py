@@ -28,8 +28,10 @@ PLANTILLAS_PERMITIDAS = {
 # Se usan por defecto. Si Meta las rechaza (no aprobadas, otro idioma...), se
 # reenvía automáticamente la plantilla de siempre, así el alumno igual recibe su aviso.
 # Para apagarlas: WHATSAPP_PLANTILLAS_SESIONES=0.
+# Solo el aviso de 5 días tiene versión con clases (aprobada en Meta). El de 15 días
+# usa siempre la plantilla de siempre. Para sumar el de 15, crea en Meta
+# membresia_por_vencer_15_sesiones y agrega aquí: "recordatorio_15": "membresia_por_vencer_15_sesiones".
 PLANTILLAS_CON_SESIONES = {
-    "recordatorio_15": "membresia_por_vencer_15_sesiones",
     "recordatorio_5": "membresia_por_vencer_5_sesiones",
 }
 USAR_PLANTILLAS_SESIONES = (os.environ.get("WHATSAPP_PLANTILLAS_SESIONES") or "1").strip().lower() not in ("0", "false", "no")
