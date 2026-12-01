@@ -23,6 +23,22 @@ PLANTILLAS_PERMITIDAS = {
 }
 
 
+# Plantillas creadas en Meta con variable CON NOMBRE ({{customer_name}}) en vez de {{1}}.
+# Para esas, Meta exige mandar "parameter_name" o rechaza el envío.
+VARIABLE_CON_NOMBRE = {
+    "membresia_por_vencer_15": "customer_name",
+    "membresia_por_vencer_5": "customer_name",
+    "plan_alimenticio_listo": "customer_name",
+}
+
+
+def _param_nombre(plantilla: str, nombre: str) -> dict:
+    p = {"type": "text", "text": nombre}
+    if plantilla in VARIABLE_CON_NOMBRE:
+        p["parameter_name"] = VARIABLE_CON_NOMBRE[plantilla]
+    return p
+
+
 # Versión de los recordatorios con clases restantes y fecha límite.
 # Parámetros de la plantilla: {{1}} nombre, {{2}} clases restantes, {{3}} fecha de vencimiento.
 # Se usan por defecto. Si Meta las rechaza (no aprobadas, otro idioma...), se
@@ -89,13 +105,13 @@ def enviar_whatsapp(usuario_id: str, tipo_mensaje: str) -> dict:
         raise ValueError("Usuario no encontrado")
 
     plantilla = PLANTILLAS_PERMITIDAS[tipo_mensaje]
-    parametros = [{"type": "text", "text": usuario["nombre"]}]
+    parametros = [_param_nombre(plantilla, usuario["nombre"])]
     extra = None
     if tipo_mensaje in PLANTILLAS_CON_SESIONES:
         extra = datos_recordatorio(usuario["whatsapp"], usuario.get("fecha_vencimiento"))
         if extra and USAR_PLANTILLAS_SESIONES:
             plantilla = PLANTILLAS_CON_SESIONES[tipo_mensaje]
-            parametros += [
+            parametros = [_param_nombre(plantilla, usuario["nombre"])] + [
                 {"type": "text", "text": str(extra["restantes"])},
                 {"type": "text", "text": extra["fecha"]},
             ]
@@ -126,7 +142,7 @@ def enviar_whatsapp(usuario_id: str, tipo_mensaje: str) -> dict:
         print(f"[whatsapp] {aviso}. Reintentando con la plantilla de siempre.")
         plantilla = PLANTILLAS_PERMITIDAS[tipo_mensaje]
         payload["template"]["name"] = plantilla
-        payload["template"]["components"][0]["parameters"] = parametros[:1]
+        payload["template"]["components"][0]["parameters"] = [_param_nombre(plantilla, usuario["nombre"])]
         resp = httpx.post(url, json=payload, headers=headers, timeout=15)
     if resp.status_code >= 400:
         # Se incluye la respuesta de Meta (no contiene el token) para poder
