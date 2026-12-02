@@ -56,7 +56,7 @@ def _var(nombre: str) -> str:
 
 def main() -> None:
     token, waba = _var("WHATSAPP_TOKEN"), _var("WHATSAPP_WABA_ID")
-    idioma = (os.environ.get("WHATSAPP_TEMPLATE_LANG") or "es").strip()
+    idioma = (os.environ.get("WHATSAPP_TEMPLATE_LANG") or "es_PE").strip()
     h = {"Authorization": f"Bearer {token}"}
     url = f"{API}/{waba}/message_templates"
 
