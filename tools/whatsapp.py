@@ -23,13 +23,10 @@ PLANTILLAS_PERMITIDAS = {
 }
 
 
-# Plantillas creadas en Meta con variable CON NOMBRE ({{customer_name}}) en vez de {{1}}.
-# Para esas, Meta exige mandar "parameter_name" o rechaza el envío.
-VARIABLE_CON_NOMBRE = {
-    "membresia_por_vencer_15": "customer_name",
-    "membresia_por_vencer_5": "customer_name",
-    "plan_alimenticio_listo": "customer_name",
-}
+# Plantillas creadas en Meta con variable CON NOMBRE (ej. {{customer_name}}) en vez de {{1}}.
+# Para esas, Meta exige mandar "parameter_name". Las de la cuenta "Irei Sensei" usan {{1}},
+# así que hoy no hay ninguna; se deja el mecanismo por si se crea alguna así.
+VARIABLE_CON_NOMBRE: dict[str, str] = {}
 
 
 def _param_nombre(plantilla: str, nombre: str) -> dict:
@@ -74,8 +71,9 @@ def datos_recordatorio(whatsapp: str, fecha_vencimiento: str | None) -> dict | N
 
 # Idioma con el que se crearon las plantillas en Meta (es, es_MX, es_ES, es_AR...).
 # Se configura con WHATSAPP_TEMPLATE_LANG; se valida el formato por seguridad.
-_idioma = (os.environ.get("WHATSAPP_TEMPLATE_LANG") or "es").strip()
-CODIGO_IDIOMA = _idioma if re.fullmatch(r"[a-z]{2}(_[A-Z]{2})?", _idioma) else "es"
+# Las plantillas de la cuenta "Irei Sensei" están en Spanish (PER) = es_PE.
+_idioma = (os.environ.get("WHATSAPP_TEMPLATE_LANG") or "es_PE").strip()
+CODIGO_IDIOMA = _idioma if re.fullmatch(r"[a-z]{2}(_[A-Z]{2})?", _idioma) else "es_PE"
 
 
 def enviar_whatsapp(usuario_id: str, tipo_mensaje: str) -> dict:
@@ -147,7 +145,10 @@ def enviar_whatsapp(usuario_id: str, tipo_mensaje: str) -> dict:
     if resp.status_code >= 400:
         # Se incluye la respuesta de Meta (no contiene el token) para poder
         # diagnosticar plantilla/idioma/número sin adivinar.
-        raise RuntimeError(f"Meta respondió {resp.status_code}: {resp.text[:300]}")
+        detalle = f"Meta respondió {resp.status_code} con {plantilla} ({CODIGO_IDIOMA}): {resp.text[:300]}"
+        if aviso:
+            detalle = f"{aviso} | Respaldo: {detalle}"
+        raise RuntimeError(detalle)
 
     client.table("recordatorios_enviados").insert(
         {"usuario_id": usuario_id, "tipo": tipo_mensaje}
